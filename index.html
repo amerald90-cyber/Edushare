@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EduShare - Nền tảng Nộp & Đánh giá chéo kế hoạch bài dạy theo định hướng phát triển phẩm chất và năng lực.</title>
+    <title>EduShare - Nền tảng Nộp & Đánh giá chéo kế hoạch bài dạy</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Font Awesome for Icons -->
@@ -65,7 +65,7 @@
         const { useState, useEffect, useMemo, useRef } = React;
  
         // ĐƯỜNG LINK MỚI ĐÃ ĐƯỢC CẬP NHẬT TẠI ĐÂY
-        const GAS_API_URL = "https://script.google.com/macros/s/AKfycbxE1KRhX5F8ZLWf3E-eIoMkrb7Ev6kSnz8UUo4u681ntnw6jGujkqMW7G7wF8sV3vpa/exec";
+        const GAS_API_URL = "https://script.google.com/macros/s/AKfycbw1xTM_5ILTn1an7dNmyQ4_atyrqccEg-RS4o4Teqhfgv-O_993y8Cj3AclK-leTcHA/exec";
         
         // --- CÁC HÀM CHUẨN HÓA DỮ LIỆU (ÁO GIÁP BẢO VỆ CHỐNG TRẮNG MÀN HÌNH) ---
         const normalizeGroups = (data) => {
@@ -125,7 +125,7 @@
                     step2: String(l.step2 || ""), step2_media: buildMedia(l.step2_img, l.step2_pdf, l.step2_vid),
                     step3: String(l.step3 || ""), step3_media: buildMedia(l.step3_img, l.step3_pdf, l.step3_vid),
                     step4: String(l.step4 || ""), step4_media: buildMedia(l.step4_img, l.step4_pdf, l.step4_vid),
-                    likes: safeLikes, slidesLink: String(l.slidesLink || ""), interactiveLink: String(l.interactiveLink || ""),
+                    likes: safeLikes, slideFile: String(l.slideFile || ""), slidesLink: String(l.slidesLink || ""), interactiveLink: String(l.interactiveLink || ""),
                     pedagogyIntent: String(l.pedagogyIntent || ""), createdAt: l.createdAt ? String(l.createdAt) : new Date().toISOString()
                 };
             });
@@ -173,7 +173,7 @@
             "https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&q=80&w=150"
         ];
 
-        const SUBJECTS = ["Tất cả môn", "Hoạt động trải nghiệm","Toán học", "Vật lý", "Hóa học", "Sinh học", "Ngữ văn", "Lịch sử - Địa lý", "Tin học", "STEAM", "Khoa học tự nhiên", "Dự án tích hợp"];
+        const SUBJECTS = ["Tất cả môn", "Toán học", "Vật lý", "Hóa học", "Sinh học", "Ngữ văn", "Lịch sử - Địa lý", "Tin học", "STEAM", "Khoa học tự nhiên", "Dự án tích hợp"];
         const CLASSPATHS = ["Lớp Hà Nội", "Lớp TP. HCM", "Lớp Online"];
 
         const INITIAL_GROUPS = [];
@@ -181,14 +181,37 @@
         const INITIAL_EVALUATIONS = [];
         const INITIAL_COMMENTS = [];
 
+// Bộ lấy ID video để làm Ảnh thu nhỏ (Thumbnail)
+        const getYoutubeId = (url) => {
+            if (!url) return null;
+            let videoId = "";
+            try {
+                if (url.includes("youtu.be/")) videoId = url.split("youtu.be/")[1].split("?")[0];
+                else if (url.includes("youtube.com/shorts/")) videoId = url.split("youtube.com/shorts/")[1].split("?")[0];
+                else if (url.includes("watch?v=")) videoId = url.split("watch?v=")[1].split("&")[0];
+                else if (url.includes("embed/")) videoId = url.split("embed/")[1].split("?")[0];
+                return videoId && videoId.length >= 10 ? videoId : null;
+            } catch(e) { return null; }
+        };
+
+        // Hàm chuyển đổi TẤT CẢ các loại link Youtube thành link nhúng Web (Đã nâng cấp chống lỗi 153)
         const getEmbedYoutubeUrl = (url) => {
             if (!url || typeof url !== 'string') return null;
-            const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
-            const match = url.match(regExp);
-            if (match && match[2].length === 11) {
-                return `https://www.youtube.com/embed/${match[2]}?rel=0`;
+            try {
+                let videoId = "";
+                if (url.includes("youtu.be/")) videoId = url.split("youtu.be/")[1].split("?")[0];
+                else if (url.includes("youtube.com/shorts/")) videoId = url.split("youtube.com/shorts/")[1].split("?")[0];
+                else if (url.includes("watch?v=")) videoId = url.split("watch?v=")[1].split("&")[0];
+                else if (url.includes("embed/")) videoId = url.split("embed/")[1].split("?")[0];
+                
+                if (videoId && videoId.length >= 10) {
+                    // Dùng youtube-nocookie để vượt rào chặn ổ đĩa cục bộ, thêm autoplay=1 để tự phát
+                    return `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&autoplay=1&modestbranding=1`;
+                }
+                return null;
+            } catch (e) {
+                return null;
             }
-            return null;
         };
 // Hàm VƯỢT RÀO bảo mật Google Drive để nhúng ảnh trực tiếp
         const getDirectImageUrl = (url) => {
@@ -264,10 +287,11 @@
             const [formStep4Media, setFormStep4Media] = useState({ url: "", name: "", pdf: "", pdfName: "", videoUrl: "" });
 
             const [formSlidesLink, setFormSlidesLink] = useState("");
+            const [formSlideFile, setFormSlideFile] = useState({ base64: "", name: "" });
             const [formInteractiveLink, setFormInteractiveLink] = useState("");
             const [formPedagogyIntent, setFormPedagogyIntent] = useState("");
             const [formPedagogyMedia, setFormPedagogyMedia] = useState("");
-
+            const [playingVideoUrl, setPlayingVideoUrl] = useState(null);
             const [inlineEditingField, setInlineEditingField] = useState(null); 
             const [inlineEditValue, setInlineEditValue] = useState("");
             const [inlineEditPdf, setInlineEditPdf] = useState("");
@@ -898,8 +922,8 @@
                     act3_text: String(formStep3 || "").trim(), act3_image_base64: m3.imgBase64, act3_image_url: m3.imgUrl, act3_pdf_base64: m3.pdfBase64, act3_pdf_url: m3.pdfUrl, act3_video_url: m3.videoUrl,
                     act4_text: String(formStep4 || "").trim(), act4_image_base64: m4.imgBase64, act4_image_url: m4.imgUrl, act4_pdf_base64: m4.pdfBase64, act4_pdf_url: m4.pdfUrl, act4_video_url: m4.videoUrl,
 
-                    slide_file_base64: String(formSlidesLink || "").startsWith("data:") ? formSlidesLink : "",
-                    slide_link: !String(formSlidesLink || "").startsWith("data:") ? formSlidesLink : "",
+                    slide_file_base64: formSlideFile.base64 || "",
+                    slide_link: String(formSlidesLink || "").trim(),
                     interactive_link: String(formInteractiveLink || "").trim(), 
                     pedagogy_intent: String(formPedagogyIntent || "").trim(),
                     likesCount: lessonModalMode === "edit" ? ((lessons.find(l=>l.id===targetId) || {}).likes || []).length : 0
@@ -979,7 +1003,7 @@
                     setLessons(filtered);
                     persistOffline("lessons", filtered);
                     setLessonToDelete(null);
-                    triggerToast("Đã xóa giáo án khỏi Google Sheet.", "info");
+                    triggerToast("Đã xóa KHBD khỏi Google Sheet.", "info");
                 } catch (err) {
                     triggerToast("Lỗi khi xóa dữ liệu trên Sheet.", "error");
                 }
@@ -1121,8 +1145,9 @@
     <span className="underline decoration-indigo-300 decoration-wavy"> Kế hoạch bài dạy </span><br />
     <span className="underline decoration-indigo-300 decoration-wavy"> đạt chuẩn</span>
 </h2>
+
                                         <p className="text-slate-100 text-sm md:text-base font-light leading-relaxed">
-                                            Tạo lập nhóm cho buổi học của bạn, hoàn tất cấu trúc biên soạn kế hoạch bài dạy theo tiến trình gồm 4 hoạt động (Mở đầu, Hình thành kiến thức mới, Luyện tập, Vận dụng) và đồng hành nộp sản phẩm để đạt thứ hạng cao nhất.
+                                            Tạo lập nhóm cho buổi học của bạn, hoàn tất cấu trúc biên soạn 4 hoạt động cải tiến (Khởi động, Hình thành kiến thức mới, Luyện tập, Vận dụng) và đồng hành nộp sản phẩm để đạt thứ hạng cao nhất.
                                         </p>
                                         <div className="flex flex-wrap gap-4 pt-2">
                                             {activeGroup ? (
@@ -1137,11 +1162,17 @@
                                                 </button>
                                             )}
                                             <button onClick={() => setCurrentTab("library")} className="bg-transparent border border-white/40 hover:bg-white/10 text-white font-semibold text-sm px-6 py-3 rounded-xl transition-all">
-                                                Khám phá thư viện
+                                                Khám phá sản phẩm
                                             </button>
 <a href="https://lophochanhphuc.vercel.app/" target="_blank" rel="noopener noreferrer" className="bg-white/20 hover:bg-white/30 border border-white/40 text-white font-bold text-sm px-6 py-3 rounded-xl shadow-lg transition-all flex items-center space-x-2 backdrop-blur-md hover:scale-105">
         <i className="fa-solid fa-seedling text-emerald-300"></i>
         <span>Gửi thông điệp yêu thương</span>
+    </a>
+
+{/* Nút Tài liệu tham khảo (Padlet) */}
+    <a href="https://padlet.com/hanhtrinhsoVietNammylove90/tai-nguyen-w682rqljalmcxh2w" target="_blank" rel="noopener noreferrer" className="bg-white/20 hover:bg-white/30 border border-white/40 text-white font-bold text-sm px-6 py-3 rounded-xl shadow-lg transition-all flex items-center space-x-2 backdrop-blur-md hover:scale-105">
+        <i className="fa-solid fa-book-bookmark text-amber-300"></i>
+        <span>Tài liệu tham khảo</span>
     </a>
                                         </div>
                                     </div>
@@ -1155,12 +1186,12 @@
                                             </div>
                                             <div className="bg-white/10 rounded-xl p-4 border border-white/10 text-center">
                                                 <span className="block text-3xl font-black text-white">{lessons.length}</span>
-                                                <span className="text-[10px] text-slate-300 font-medium">Giáo án đã đăng</span>
+                                                <span className="text-[10px] text-slate-300 font-medium">KHBD đã đăng</span>
                                             </div>
                                         </div>
                                         <div className="pt-2 flex items-start space-x-2 text-xs text-slate-200 leading-relaxed">
                                             <i className="fa-solid fa-shield-halved text-emerald-400 mt-0.5 text-sm"></i>
-                                            <p>Hệ thống áp dụng chuẩn đầu ra kịch bản xây dựng kế hoạch bài dạy theo định hướng phát triển phẩm chất và năng lực. </p>
+                                            <p>Hệ thống áp dụng chuẩn đầu ra kịch bản xây dựng kế hoạch bài dạy theo định hướng phát triển phẩm chất và năng lực.</p>
                                         </div>
                                     </div>
                                 </div>
@@ -1182,7 +1213,7 @@
                                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                                     <div className="bg-white rounded-2xl border border-slate-200/60 p-6 shadow-sm h-fit space-y-6">
                                         <h3 className="text-sm font-black text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-3 flex items-center">
-                                            <i className="fa-solid fa-compass text-eduBlue-500 mr-2 text-base"></i> Cấu trúc kế hoạch bài dạy.
+                                            <i className="fa-solid fa-compass text-eduBlue-500 mr-2 text-base"></i> Cấu trúc kế hoạch chuẩn 4 hoạt động
                                         </h3>
                                         <div className="space-y-4">
                                             <div className="space-y-1">
@@ -1216,10 +1247,11 @@
                                         </div>
                                     </div>
 
+
                                     <div className="lg:col-span-2 space-y-4">
                                         <div className="flex items-center justify-between">
                                             <h3 className="text-sm font-black text-slate-800 uppercase tracking-wider flex items-center">
-                                                <span className="text-amber-500 mr-1.5">☀️</span> Kế hoạch bài dạy đã xuất bản ({filteredLessons.length})
+                                                <span className="text-amber-500 mr-1.5">☀️</span> KHBD đã xuất bản ({filteredLessons.length})
                                             </h3>
                                             <button onClick={() => setCurrentTab("library")} className="text-xs text-eduBlue-600 hover:text-eduBlue-700 font-bold">
                                                 Bản thư viện đầy đủ →
@@ -1347,7 +1379,7 @@
                                         <div className="h-10 w-[1px] bg-white/20 self-center"></div>
                                         <div className="text-center px-2">
                                             <span className="block text-2xl font-black">{lessons.length}</span>
-                                            <span className="text-[10px] text-slate-200 uppercase tracking-wider font-semibold">Giáo Án</span>
+                                            <span className="text-[10px] text-slate-200 uppercase tracking-wider font-semibold">Kế hoạch bài dạy</span>
                                         </div>
                                         <div className="h-10 w-[1px] bg-white/20 self-center"></div>
                                         <div className="text-center px-2">
@@ -1393,7 +1425,7 @@
                                                                     {g.name}
                                                                     <span className="ml-2 text-[8px] bg-slate-100 text-slate-500 font-extrabold px-1.5 py-0.5 rounded">{g.session}</span>
                                                                 </h5>
-                                                                <p className="text-xs text-slate-400 font-medium">{g.lessonCount} giáo án • {g.likesReceived} ❤️</p>
+                                                                <p className="text-xs text-slate-400 font-medium">{g.lessonCount} kế hoạch bài dạy • {g.likesReceived} ❤️</p>
                                                             </div>
                                                         </div>
                                                         <div className="bg-indigo-50 border border-indigo-100 rounded-xl px-4 py-2.5 text-center min-w-[76px] shadow-sm">
@@ -1564,7 +1596,7 @@
                                             <div className="lg:col-span-2 space-y-6">
                                                 <div className="space-y-4">
                                                     <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider">
-                                                        Sản phẩm kế hoạch bài dạy ({groupLessons.length})
+                                                        Kế hoạch bài dạy ({groupLessons.length})
                                                     </h4>
 
                                                     {groupLessons.length === 0 ? (
@@ -1661,7 +1693,7 @@
 
                         {currentTab === "lesson-detail" && selectedLessonId && (() => {
                             const lesson = lessons.find(l => l.id === selectedLessonId);
-                            if (!lesson) return <p className="text-center text-slate-400">Không tìm thấy giáo án này.</p>;
+                            if (!lesson) return <p className="text-center text-slate-400">Không tìm thấy kế hoạch bài dạy này.</p>;
 
                             const author = groups.find(g => g.id === lesson.groupId);
                             const ratingEvals = evaluations.filter(e => e.lessonId === lesson.id);
@@ -1697,7 +1729,7 @@
                                    {/* Big Header Accent Banner */}
                                     <div className="bg-gradient-to-r from-blue-600 via-eduBlue-600 to-indigo-700 text-white rounded-3xl p-6 md:p-8 shadow-xl relative overflow-hidden space-y-4">
                                         
-                                        {/* HÀNG TRÊN CÙNG: Tag thông tin & Nút sửa toàn bộ giáo án */}
+                                        {/* HÀNG TRÊN CÙNG: Tag thông tin & Nút sửa toàn bộ kế hoạch bài dạy */}
                                         <div className="flex flex-wrap items-center justify-between gap-4">
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <span className="bg-emerald-500 text-white text-[10px] font-black uppercase px-2.5 py-1 rounded-full">Kế hoạch bài dạy đạt chuẩn</span>
@@ -1817,25 +1849,31 @@
         </div>
     )}
 
-    {/* 2. HIỂN THỊ YOUTUBE (Thêm nút Cứu cánh cho lỗi 153 Bản quyền) */}
-    {lesson[`step${idx}_media`]?.videoUrl && (
-        <div className="mt-4 space-y-2">
-            <div className="aspect-video w-full max-w-2xl bg-slate-900 rounded-xl overflow-hidden shadow-md">
-                {getEmbedYoutubeUrl(lesson[`step${idx}_media`].videoUrl) ? (
-                    <iframe src={getEmbedYoutubeUrl(lesson[`step${idx}_media`].videoUrl)} className="w-full h-full" frameBorder="0" allowFullScreen></iframe>
+    {/* 2. HIỂN THỊ YOUTUBE (Giao diện mới: Ảnh thu nhỏ + Nút Play mở Cửa sổ) */}
+    {lesson[`step${idx}_media`]?.videoUrl && (() => {
+        const vidId = getYoutubeId(lesson[`step${idx}_media`].videoUrl);
+        return (
+            <div 
+                onClick={() => setPlayingVideoUrl(lesson[`step${idx}_media`].videoUrl)}
+                className="mt-4 relative group w-full max-w-2xl aspect-video bg-slate-900 rounded-xl overflow-hidden shadow-md border border-slate-200 cursor-pointer"
+            >
+                {/* Lấy ảnh nền gốc của Video YouTube */}
+                {vidId ? (
+                    <img src={`https://img.youtube.com/vi/${vidId}/hqdefault.jpg`} alt="Thumbnail" className="w-full h-full object-cover opacity-70 group-hover:opacity-50 transition-all duration-300"/>
                 ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center text-white space-y-3 p-4 text-center">
-                        <i className="fa-brands fa-youtube text-5xl text-rose-500"></i>
-                        <p className="text-xs text-slate-300">Video này không hỗ trợ định dạng nhúng.</p>
-                    </div>
+                    <div className="w-full h-full flex items-center justify-center bg-slate-800"><i className="fa-brands fa-youtube text-6xl text-slate-600"></i></div>
                 )}
+                
+                {/* Nút PLAY chính giữa */}
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                    <div className="h-16 w-16 bg-rose-600/90 text-white rounded-full flex items-center justify-center text-2xl shadow-[0_0_20px_rgba(225,29,72,0.6)] group-hover:scale-110 group-hover:bg-rose-600 transition-all duration-300">
+                        <i className="fa-solid fa-play ml-1"></i>
+                    </div>
+                    <span className="mt-3 bg-slate-900/80 text-white text-[10px] font-bold px-3 py-1.5 rounded-full backdrop-blur-sm border border-white/20">Bấm để xem Video</span>
+                </div>
             </div>
-            {/* Nút bấm để xem trực tiếp nếu bị lỗi 153 */}
-            <a href={lesson[`step${idx}_media`].videoUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-[11px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 px-3 py-2 rounded-lg transition-all border border-rose-100 shadow-sm">
-                <i className="fa-brands fa-youtube text-sm"></i> Video xám đen hoặc báo lỗi 153? Bấm vào đây để xem trực tiếp
-            </a>
-        </div>
-    )}
+        );
+    })()}
 
     {/* 3. HIỂN THỊ FILE PDF */}
     {lesson[`step${idx}_media`]?.pdf && (
@@ -1873,12 +1911,23 @@
                                                 <h4 className="font-extrabold text-slate-800 text-sm flex items-center gap-2">
                                                     <i className="fa-solid fa-chalkboard-user text-eduBlue-500"></i> Link Tài liệu / Slide
                                                 </h4>
-                                                {lesson.slidesLink ? (
-                                                    <a href={lesson.slidesLink} target="_blank" rel="noopener noreferrer" className="text-eduBlue-600 hover:underline break-all text-sm font-medium flex items-center gap-2 bg-slate-50 p-4 rounded-xl border border-slate-100">
+                                                
+                                                {/* Hiện Nút xem file nếu có up file */}
+                                                {lesson.slideFile && (
+                                                    <a href={lesson.slideFile} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold px-4 py-3 rounded-xl text-xs transition-all border border-emerald-200 shadow-sm">
+                                                        <i className="fa-solid fa-file-arrow-down text-base"></i> Bấm để xem / Tải về File đính kèm
+                                                    </a>
+                                                )}
+
+                                                {/* Hiện Link nếu có dán Link */}
+                                                {lesson.slidesLink && (
+                                                    <a href={lesson.slidesLink} target="_blank" rel="noopener noreferrer" className="text-eduBlue-600 hover:underline break-all text-sm font-medium flex items-center gap-2 bg-slate-50 p-4 rounded-xl border border-slate-100 mt-2">
                                                         <i className="fa-solid fa-link"></i> {lesson.slidesLink}
                                                     </a>
-                                                ) : (
-                                                    <p className="text-sm text-slate-500 italic">Không có link tài liệu đính kèm.</p>
+                                                )}
+
+                                                {!lesson.slideFile && !lesson.slidesLink && (
+                                                    <p className="text-sm text-slate-500 italic">Không có tài liệu đính kèm.</p>
                                                 )}
                                             </div>
 
@@ -1980,7 +2029,7 @@
                                                             </div>
                                                             <div>
                                                                 <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Ý kiến phản biện:</label>
-                                                                <textarea name="comments" required rows="3" placeholder="Nhận xét chi tiết giáo án này..." className="w-full p-3.5 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-eduBlue-500 focus:outline-none"/>
+                                                                <textarea name="comments" required rows="3" placeholder="Nhận xét chi tiết kế hoạch bài dạy này..." className="w-full p-3.5 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-eduBlue-500 focus:outline-none"/>
                                                             </div>
                                                             <button type="submit" className="w-full bg-eduBlue-600 hover:bg-eduBlue-700 text-white font-bold text-xs py-2.5 rounded-xl shadow-md flex items-center justify-center gap-1.5 transition-all">
                                                                 <i className="fa-solid fa-paper-plane"></i> Gửi đánh giá
@@ -2030,6 +2079,40 @@
                         })()}
 
                     </main>
+
+{/* MODAL: CỬA SỔ XEM VIDEO YOUTUBE */}
+                    {playingVideoUrl && (
+                        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fadeIn">
+                            <div className="bg-black rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden relative border border-white/10">
+                                
+                                {/* Nút X đóng cửa sổ góc trên bên phải */}
+                                <button onClick={() => setPlayingVideoUrl(null)} className="absolute top-3 right-3 z-10 h-10 w-10 bg-black/60 hover:bg-rose-600 text-white rounded-full flex items-center justify-center transition-all border border-white/20 shadow-lg">
+                                    <i className="fa-solid fa-xmark text-xl"></i>
+                                </button>
+                                
+                                {/* Thanh Header trang trí */}
+                                <div className="bg-slate-900 p-3 border-b border-white/10 flex items-center pr-16">
+                                    <i className="fa-brands fa-youtube text-rose-500 text-xl mr-2"></i>
+                                    <h3 className="text-white font-bold text-sm">Trình phát Video Bài giảng</h3>
+                                </div>
+
+                                {/* Khung phát Video */}
+                                <div className="aspect-video w-full bg-black relative">
+                                    {getEmbedYoutubeUrl(playingVideoUrl) ? (
+                                       <iframe src={getEmbedYoutubeUrl(playingVideoUrl)} className="absolute top-0 left-0 w-full h-full" frameBorder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen></iframe>
+                                    ) : (
+                                        <div className="w-full h-full flex flex-col items-center justify-center text-white space-y-4 p-6 text-center">
+                                            <i className="fa-solid fa-triangle-exclamation text-5xl text-amber-500"></i>
+                                            <p className="text-sm text-slate-300">Đường link Video không hợp lệ hoặc không hỗ trợ nhúng.</p>
+                                            <a href={playingVideoUrl} target="_blank" rel="noopener noreferrer" className="bg-rose-600 hover:bg-rose-700 px-5 py-2.5 rounded-xl font-bold transition-all mt-2">
+                                                Mở trực tiếp trên YouTube
+                                            </a>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
 
                     {/* MODAL: CREATE/EDIT LESSON */}
                     {showLessonModal && (
@@ -2156,14 +2239,48 @@
 
                                     {modalStep === 3 && (
                                         <div className="space-y-6 animate-fadeIn">
-                                            <div className="border border-slate-150 rounded-2xl p-5 space-y-3">
-                                                <h4 className="font-extrabold text-xs text-slate-800 uppercase flex items-center"><i className="fa-solid fa-link mr-2 text-eduBlue-500"></i> Link Tài liệu / Slide (Google Drive, Canva...)</h4>
-                                                <input type="text" placeholder="https://..." value={formSlidesLink} onChange={(e) => setFormSlidesLink(e.target.value)} className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-eduBlue-500 focus:outline-none"/>
+                                            {/* KHỐI 1: TÀI LIỆU / SLIDE BÀI GIẢNG */}
+                                            <div className="border border-slate-150 rounded-2xl p-5 space-y-4">
+                                                <h4 className="font-extrabold text-xs text-slate-800 uppercase flex items-center">
+                                                    <i className="fa-solid fa-link mr-2 text-eduBlue-500"></i> Tài liệu / Slide bài giảng
+                                                </h4>
+                                                
+                                                {/* Nút Upload File trực tiếp */}
+                                                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
+                                                    <label className="block text-[10px] font-bold text-slate-500 mb-1.5 uppercase">1. TẢI FILE TỪ MÁY TÍNH (PDF, WORD, PPT):</label>
+                                                    <input 
+                                                        type="file" 
+                                                        accept=".pdf,.doc,.docx,.ppt,.pptx"
+                                                        onChange={async (e) => {
+                                                            const file = e.target.files[0];
+                                                            if (!file) return;
+                                                            try {
+                                                                const base64Str = await fileToBase64(file);
+                                                                setFormSlideFile({ base64: base64Str, name: file.name });
+                                                                triggerToast(`Đã nạp file ${file.name}`, "success");
+                                                            } catch (error) {
+                                                                triggerToast("Lỗi tải file!", "error");
+                                                            }
+                                                        }}
+                                                        className="w-full text-[10px] text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:font-bold file:bg-eduBlue-100 file:text-eduBlue-700 cursor-pointer transition-all hover:file:bg-eduBlue-200"
+                                                    />
+                                                    {formSlideFile.name && <span className="text-[9px] text-emerald-600 font-bold block mt-1.5">✓ Đã nạp thành công: {formSlideFile.name}</span>}
+                                                </div>
+
+                                                {/* Ô nhập Link truyền thống */}
+                                                <div>
+                                                    <label className="block text-[10px] font-bold text-slate-500 mb-1.5 uppercase">2. HOẶC DÁN ĐƯỜNG LINK (DRIVE, CANVA...):</label>
+                                                    <input type="text" placeholder="https://..." value={formSlidesLink} onChange={(e) => setFormSlidesLink(e.target.value)} className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-eduBlue-500 focus:outline-none"/>
+                                                </div>
                                             </div>
+
+                                            {/* KHỐI 2: LINK BÀI TẬP TƯƠNG TÁC */}
                                             <div className="border border-slate-150 rounded-2xl p-5 space-y-3">
                                                 <h4 className="font-extrabold text-xs text-slate-800 uppercase flex items-center"><i className="fa-solid fa-gamepad mr-2 text-emerald-500"></i> Link Bài tập tương tác (Quizizz, Kahoot...)</h4>
                                                 <input type="text" value={formInteractiveLink} onChange={(e) => setFormInteractiveLink(e.target.value)} className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-eduBlue-500 focus:outline-none"/>
                                             </div>
+
+                                            {/* KHỐI 3: THUYẾT MINH Ý ĐỒ */}
                                             <div className="border border-slate-150 rounded-2xl p-5 space-y-3">
                                                 <h4 className="font-extrabold text-xs text-slate-800 uppercase flex items-center"><i className="fa-solid fa-lightbulb mr-2 text-amber-500"></i> Thuyết minh ý đồ</h4>
                                                 <textarea rows="4" value={formPedagogyIntent} onChange={(e) => setFormPedagogyIntent(e.target.value)} className="w-full p-4 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-eduBlue-500 focus:outline-none"/>
@@ -2221,7 +2338,7 @@
                             <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xl max-w-sm w-full text-center space-y-4">
                                 <div className="h-12 w-12 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto text-xl"><i className="fa-solid fa-trash-can"></i></div>
                                 <div className="space-y-1">
-                                    <h4 className="font-bold text-slate-800 text-base">Xác nhận xóa kế hoạch bài dạy?</h4>
+                                    <h4 className="font-bold text-slate-800 text-base">Xác nhận xóa kế hoạch bài dạy này?</h4>
                                     <p className="text-xs text-slate-500">Hành động này không thể hoàn tác.</p>
                                 </div>
                                 <div className="flex gap-2">
@@ -2235,16 +2352,17 @@
                     <footer className="bg-white border-t border-slate-100 py-6 text-center text-xs text-slate-400 font-medium mt-12">
                         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
                             <p>© 2026 EduShare - Kiến tạo Kế hoạch học tập chuẩn mực sư phạm.</p>
-<p>Được thiết kế bởi ThS. Đinh Thị Ngọc và thầy Nguyễn Huy Tuấn.</p>
+                        <p>Được thiết kế bởi ThS. Đinh Thị Ngọc và Mr. Nguyễn Huy Tuấn.</p>
                         </div>
                     </footer>
                 </div>
+
             );
         }
 
         const root = ReactDOM.createRoot(document.getElementById('root'));
         root.render(<App />);
- // 1. Chặn chuột phải
+// 1. Chặn chuột phải
     document.addEventListener('contextmenu', function(e) {
         e.preventDefault();
     }, false);
@@ -2282,19 +2400,11 @@
         }
 
        
-        if (e.ctrlKey && e.keyCode == 'C'.charCodeAt(0)) {
-            return false;
-        }
+        
     };
 
-    // 3. Thông báo nhắc nhở (tùy chọn)
-    /*
-    document.addEventListener('copy', (e) => {
-        alert("Hành động sao chép nội dung bị hạn chế trên nền tảng này!");
-        e.preventDefault();
-    });
-    */
-    </script>
+    
 
+    </script>
 </body>
 </html>
