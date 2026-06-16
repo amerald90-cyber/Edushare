@@ -173,7 +173,7 @@
             "https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&q=80&w=150"
         ];
 
-        const SUBJECTS = ["Tất cả môn", "Toán học", "Vật lý", "Hóa học", "Sinh học", "Ngữ văn", "Lịch sử - Địa lý", "Tin học", "STEAM", "Khoa học tự nhiên", "Dự án tích hợp"];
+        const SUBJECTS = ["Tất cả môn", "Hoạt động trải nghiệm", "Hoạt động giáo dục", "Toán học", "Vật lý", "Hóa học", "Sinh học", "Ngữ văn - Tiếng Việt", "Lịch sử - Địa lý", "Đạo đức", "Mĩ thuật", "Âm nhạc", "GDTC", "Tiếng Anh", "Tin học-Công nghệ", "STEAM", "Khoa học tự nhiên", "Dự án tích hợp"];
         const CLASSPATHS = ["Lớp Hà Nội", "Lớp TP. HCM", "Lớp Online"];
 
         const INITIAL_GROUPS = [];
@@ -291,6 +291,7 @@
             const [formInteractiveLink, setFormInteractiveLink] = useState("");
             const [formPedagogyIntent, setFormPedagogyIntent] = useState("");
             const [formPedagogyMedia, setFormPedagogyMedia] = useState("");
+            const [isSubmitting, setIsSubmitting] = useState(false);
             const [playingVideoUrl, setPlayingVideoUrl] = useState(null);
             const [inlineEditingField, setInlineEditingField] = useState(null); 
             const [inlineEditValue, setInlineEditValue] = useState("");
@@ -330,47 +331,48 @@
                 const initAppId = typeof __app_id !== 'undefined' ? __app_id : 'default-edushare-app';
                 setAppId(initAppId);
 
-                // HÀM TẢI DỮ LIỆU ĐÃ ĐƯỢC CHUẨN HÓA
-                const syncDataFromGAS = async () => {
+                // Hàm gọi dữ liệu có tham số isSilent (true = chạy ngầm không hiện thông báo)
+                const syncDataFromGAS = async (isSilent = false) => {
                     try {
                         const response = await fetch(GAS_API_URL + "?action=readAll");
                         const result = await response.json();
                         if (result.success && result.data) {
-                            
-                            // CHUẨN HÓA DỮ LIỆU TRÁNH SẬP WEB
                             const fetchedGroups = normalizeGroups(result.data.groups);
                             const fetchedLessons = normalizeLessons(result.data.lessons);
                             const fetchedEvals = normalizeEvaluations(result.data.evaluations);
                             const fetchedComments = normalizeComments(result.data.comments);
 
-                            setGroups(fetchedGroups);
-                            setLessons(fetchedLessons);
-                            setEvaluations(fetchedEvals);
-                            setComments(fetchedComments);
+                            setGroups(fetchedGroups); setLessons(fetchedLessons);
+                            setEvaluations(fetchedEvals); setComments(fetchedComments);
 
-                            // Cache an toàn
                             localStorage.setItem("edushare_groups_v3", JSON.stringify(fetchedGroups));
                             localStorage.setItem("edushare_lessons_v3", JSON.stringify(fetchedLessons));
                             localStorage.setItem("edushare_evals_v3", JSON.stringify(fetchedEvals));
                             localStorage.setItem("edushare_comments_v3", JSON.stringify(fetchedComments));
 
-                            triggerToast("Đã đồng bộ dữ liệu từ Google Sheet!", "success");
+                            if(!isSilent) triggerToast("Đã kết nối dữ liệu từ Máy chủ!", "success");
                             return true;
                         }
                         return false;
                     } catch (e) {
-                        console.warn("Lỗi kết nối GAS, chuyển sang chế độ dự phòng.");
                         return false;
                     }
                 };
 
-                syncDataFromGAS().then((isSuccess) => {
-                    if(!isSuccess) {
-                        setupOfflineDatabase();
-                    }
+                // Lần đầu vào web: Tải dữ liệu và hiện thông báo
+                syncDataFromGAS(false).then((isSuccess) => {
+                    if(!isSuccess) setupOfflineDatabase();
                 });
-            }, []);
 
+                // TỰ ĐỘNG CẬP NHẬT MỖI 20 GIÂY (Chạy ngầm thời gian thực)
+                const intervalId = setInterval(() => {
+                    syncDataFromGAS(true);
+                }, 20000);
+
+                // Dọn dẹp khi tắt web
+                return () => clearInterval(intervalId);
+            }, []);
+                
             const setupOfflineDatabase = () => {
                 const storedGroups = localStorage.getItem("edushare_groups_v3");
                 const storedLessons = localStorage.getItem("edushare_lessons_v3");
@@ -888,22 +890,32 @@
             };
 
            const handleSaveLesson = async () => {
+                if (isSubmitting) return; // Chặn bấm đúp
+                
                 if (!String(formTitle || "").trim() || !String(formObjectives || "").trim()) {
                     triggerToast("Vui lòng điền tiêu đề và mục tiêu tổng quát!", "error");
                     return;
                 }
 
-                const targetId = lessonModalMode === "edit" ? editingLessonId : `lesson-${Date.now()}`;
+                setIsSubmitting(true);
+                triggerToast("Đang tải dữ liệu... (Sẽ mất khoảng 10-20 giây nếu File đính kèm nặng)", "info");
+
+                // TUYỆT CHIÊU CHỐNG TRÙNG LẶP: 
+                // Tạo ID 1 lần duy nhất, nếu bấm Lưu lần 2 do mạng chậm, nó sẽ tự động Ghi Đè chứ không đẻ thêm bài mới!
+                let currentTargetId = editingLessonId;
+                if (lessonModalMode === "create") {
+                    currentTargetId = `lesson-${Date.now()}`;
+                    setEditingLessonId(currentTargetId); 
+                    setLessonModalMode("edit"); 
+                }
+                const targetId = currentTargetId;
                 
-                // Đoạn đóng gói Media của 4 Hoạt động
                 const getMediaPayload = (media) => {
                     let imgBase64 = "", imgUrl = "", pdfBase64 = "", pdfUrl = "", videoUrl = media.videoUrl || "";
                     if (media.url && String(media.url).startsWith('data:')) imgBase64 = media.url;
                     else if (media.url) imgUrl = media.url;
-
                     if (media.pdf && String(media.pdf).startsWith('data:')) pdfBase64 = media.pdf;
                     else if (media.pdf) pdfUrl = media.pdf;
-
                     return { imgBase64, imgUrl, pdfBase64, pdfUrl, videoUrl };
                 };
 
@@ -916,67 +928,50 @@
                     action: "uploadLessonPlan",
                     lessonId: targetId, groupId: activeGroup.id, groupName: activeGroup.name,
                     title: String(formTitle || "").trim(), subject: formSubject, grade: formGrade, objectives: String(formObjectives || "").trim(),
-                    
                     act1_text: String(formStep1 || "").trim(), act1_image_base64: m1.imgBase64, act1_image_url: m1.imgUrl, act1_pdf_base64: m1.pdfBase64, act1_pdf_url: m1.pdfUrl, act1_video_url: m1.videoUrl,
                     act2_text: String(formStep2 || "").trim(), act2_image_base64: m2.imgBase64, act2_image_url: m2.imgUrl, act2_pdf_base64: m2.pdfBase64, act2_pdf_url: m2.pdfUrl, act2_video_url: m2.videoUrl,
                     act3_text: String(formStep3 || "").trim(), act3_image_base64: m3.imgBase64, act3_image_url: m3.imgUrl, act3_pdf_base64: m3.pdfBase64, act3_pdf_url: m3.pdfUrl, act3_video_url: m3.videoUrl,
                     act4_text: String(formStep4 || "").trim(), act4_image_base64: m4.imgBase64, act4_image_url: m4.imgUrl, act4_pdf_base64: m4.pdfBase64, act4_pdf_url: m4.pdfUrl, act4_video_url: m4.videoUrl,
-
-                    slide_file_base64: formSlideFile.base64 || "",
+                    slide_file_base64: formSlideFile?.base64 || "", 
+                    slide_file_url: ((lessons.find(l=>l.id===targetId) || {}).slideFile || ""), 
                     slide_link: String(formSlidesLink || "").trim(),
-                    interactive_link: String(formInteractiveLink || "").trim(), 
-                    pedagogy_intent: String(formPedagogyIntent || "").trim(),
-                    likesCount: lessonModalMode === "edit" ? ((lessons.find(l=>l.id===targetId) || {}).likes || []).length : 0
+                    interactive_link: String(formInteractiveLink || "").trim(), pedagogy_intent: String(formPedagogyIntent || "").trim(),
+                    likesCount: ((lessons.find(l=>l.id===targetId) || {}).likes || []).length
                 };
 
-                triggerToast("Đang đồng bộ dữ liệu với Google Sheet...", "info");
-
                 try {
-                    const response = await fetch(GAS_API_URL, {
-                        method: "POST",
-                        body: JSON.stringify(payload)
-                    });
+                    const response = await fetch(GAS_API_URL, { method: "POST", body: JSON.stringify(payload) });
                     const result = await response.json();
 
                     if (result.success) {
+                        const existingLesson = lessons.find(l => l.id === targetId) || {};
                         const lessonData = {
-                            id: targetId,
-                            groupId: activeGroup.id,
-                            title: formTitle,
-                            subject: formSubject,
-                            grade: formGrade,
-                            objectives: formObjectives,
-                            step1: formStep1, step1_media: formStep1Media,
-                            step2: formStep2, step2_media: formStep2Media,
-                            step3: formStep3, step3_media: formStep3Media,
-                            step4: formStep4, step4_media: formStep4Media,
-                            slidesLink: formSlidesLink,
-                            interactiveLink: formInteractiveLink, 
-                            pedagogyIntent: formPedagogyIntent,
-                            createdAt: new Date().toISOString(),
-                            likes: lessonModalMode === "edit" ? ((lessons.find(l=>l.id===targetId) || {}).likes || []) : []
+                            id: targetId, groupId: activeGroup.id, title: formTitle, subject: formSubject, grade: formGrade, objectives: formObjectives,
+                            step1: formStep1, step1_media: formStep1Media, step2: formStep2, step2_media: formStep2Media,
+                            step3: formStep3, step3_media: formStep3Media, step4: formStep4, step4_media: formStep4Media,
+                            slideFile: (formSlideFile && formSlideFile.base64) ? (result.slideFileUrl || "") : (existingLesson.slideFile || ""),
+                            slidesLink: formSlidesLink, interactiveLink: formInteractiveLink, pedagogyIntent: formPedagogyIntent,
+                            createdAt: existingLesson.createdAt || new Date().toISOString(), likes: existingLesson.likes || []
                         };
 
-                        let updatedLessons;
-                        if (lessonModalMode === "edit") {
-                            updatedLessons = lessons.map(l => l.id === targetId ? lessonData : l);
-                        } else {
-                            updatedLessons = [lessonData, ...lessons];
-                        }
-
+                        let updatedLessons = lessons.some(l => l.id === targetId) ? lessons.map(l => l.id === targetId ? lessonData : l) : [lessonData, ...lessons];
                         setLessons(updatedLessons);
                         persistOffline("lessons", updatedLessons);
                         
-                        setShowLessonModal(false);
-                        setModalStep(1);
                         triggerToast("Đã lưu vào Google Sheet thành công!", "success");
+                        setShowLessonModal(false); 
+                        setModalStep(1);
                         setSelectedLessonId(targetId);
                         setCurrentTab("lesson-detail");
                     } else {
                         triggerToast("Lỗi từ server: " + result.message, "error");
                     }
                 } catch (err) {
-                    triggerToast("Lỗi đồng bộ Sheet. Vui lòng kiểm tra lại đường dẫn Script!", "error");
+                    // Cứu cánh nếu mạng rớt do file quá nặng:
+                    triggerToast("File nặng đang được xử lý ngầm. Hệ thống sẽ tải lại trang sau 5 giây...", "error");
+                    setTimeout(() => window.location.reload(), 5000);
+                } finally {
+                    setIsSubmitting(false); 
                 }
             };
 
@@ -1123,7 +1118,7 @@
                     </header>
 
                     {toast && (
-                        <div className="fixed top-20 right-4 z-50 flex items-center p-3 rounded-xl shadow-xl border bg-white animate-fadeIn">
+                        <div className="fixed top-20 right-4 z-[9999] flex items-center p-3 rounded-xl shadow-xl border bg-white animate-fadeIn">
                             <div className={`p-2 rounded-lg mr-3 ${toast.type === "success" ? "bg-emerald-100 text-emerald-600" : toast.type === "error" ? "bg-rose-100 text-rose-600" : "bg-sky-100 text-sky-600"}`}>
                                 <i className={`fa-solid ${toast.type === "success" ? "fa-circle-check" : "fa-circle-exclamation"}`}></i>
                             </div>
@@ -1875,10 +1870,10 @@
         );
     })()}
 
-    {/* 3. HIỂN THỊ FILE PDF */}
+    {/* 3. HIỂN THỊ TÀI LIỆU (PDF / WORD) */}
     {lesson[`step${idx}_media`]?.pdf && (
         <a href={lesson[`step${idx}_media`].pdf} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-4 py-2.5 rounded-xl text-xs font-bold shadow-sm transition-all border border-indigo-100">
-            <i className="fa-solid fa-file-pdf text-base text-rose-500"></i> Xem tài liệu đính kèm (Mở thẻ mới)
+            <i className="fa-solid fa-file-lines text-base text-indigo-500"></i> Xem / Tải về tài liệu đính kèm (PDF/Word)
         </a>
     )}
 </div>
@@ -2206,15 +2201,15 @@
                                                                 </div>
 
                                                                 <div className="border p-3 rounded-xl flex flex-col justify-center bg-slate-50/50 animate-fadeIn">
-                                                                    <span className="text-[10px] font-bold text-slate-500 block mb-1">TẢI FILE PDF:</span>
+                                                                    <span className="text-[10px] font-bold text-slate-500 block mb-1">TẢI FILE PDF HOẶC WORD:</span>
                                                                     <input 
                                                                         type="file" 
-                                                                        accept=".pdf"
+                                                                        accept=".pdf,.doc,.docx"
                                                                         onChange={(e) => handleMediaFileUpload(e, idx, 'pdf')}
-                                                                        className="text-xs text-slate-600 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-eduBlue-50 file:text-eduBlue-700 hover:file:bg-eduBlue-100"
+                                                                        className="text-xs text-slate-600 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-eduBlue-50 file:text-eduBlue-700 hover:file:bg-eduBlue-100 cursor-pointer"
                                                                     />
                                                                     {mediaVal.pdf && mediaVal.pdfName && (
-                                                                        <span className="text-[9px] text-emerald-600 font-bold mt-1">✓ Đã nạp PDF: {mediaVal.pdfName}</span>
+                                                                        <span className="text-[9px] text-emerald-600 font-bold mt-1">✓ Đã nạp tài liệu: {mediaVal.pdfName}</span>
                                                                     )}
                                                                 </div>
                                                             </div>
@@ -2247,10 +2242,10 @@
                                                 
                                                 {/* Nút Upload File trực tiếp */}
                                                 <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                                                    <label className="block text-[10px] font-bold text-slate-500 mb-1.5 uppercase">1. TẢI FILE TỪ MÁY TÍNH (PDF, WORD, PPT):</label>
+                                                    <label className="block text-[10px] font-bold text-slate-500 mb-1.5 uppercase">1. TẢI FILE TỪ MÁY TÍNH (PDF, WORD):</label>
                                                     <input 
                                                         type="file" 
-                                                        accept=".pdf,.doc,.docx,.ppt,.pptx"
+                                                        accept=".pdf,.doc,.docx"
                                                         onChange={async (e) => {
                                                             const file = e.target.files[0];
                                                             if (!file) return;
@@ -2294,7 +2289,10 @@
                                     {modalStep < 3 ? (
                                         <button onClick={() => setModalStep(modalStep + 1)} className="bg-eduBlue-600 hover:bg-eduBlue-700 text-white font-bold text-xs px-5 py-2 rounded-xl shadow-lg transition-all">Tiếp tục</button>
                                     ) : (
-                                        <button onClick={handleSaveLesson} className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs px-5 py-2 rounded-xl shadow-lg transition-all flex items-center space-x-1.5"><i className="fa-solid fa-cloud-arrow-up"></i><span>Lưu & Đăng tải</span></button>
+                                        <button onClick={handleSaveLesson} disabled={isSubmitting} className={`font-bold text-xs px-5 py-2 rounded-xl shadow-lg transition-all flex items-center space-x-1.5 ${isSubmitting ? "bg-slate-400 cursor-not-allowed text-slate-100" : "bg-emerald-500 hover:bg-emerald-600 text-white"}`}>
+    {isSubmitting ? <i className="fa-solid fa-spinner animate-spin"></i> : <i className="fa-solid fa-cloud-arrow-up"></i>}
+    <span>{isSubmitting ? "Đang xử lý..." : "Lưu & Đăng tải"}</span>
+</button>
                                     )}
                                 </div>
                             </div>
